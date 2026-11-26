@@ -28,6 +28,11 @@ public struct BatteryCurve: Sendable, Hashable, Codable {
     public struct Point: Sendable, Hashable, Codable {
         public let volts: Double
         public let percent: Double
+
+        public init(volts: Double, percent: Double) {
+            self.volts = volts
+            self.percent = percent
+        }
     }
 
     /// Ascending by voltage, percentages never decreasing. A percentage is

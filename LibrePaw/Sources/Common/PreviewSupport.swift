@@ -65,7 +65,8 @@ extension PetPosition {
                 recordedAt: .now.addingTimeInterval(-point.minutesAgo * 60),
                 speedKilometersPerHour: point.speed,
                 address: "Tempelhofer Feld, Berlin",
-                batteryLevelPercent: 71
+                batteryLevelPercent: nil,
+                batteryVoltage: PreviewBattery.currentVolts
             )
         }
     }()
@@ -223,6 +224,195 @@ extension PetPosition {
     }
 }
 
+extension Excursion {
+    /// The four excursions `fetchTrail` has a distinct route for, the
+    /// first still going on.
+    static let previewRecent: [Excursion] = [
+        Excursion(
+            id: 1,
+            startTime: .now.addingTimeInterval(-42 * 60),
+            endTime: nil,
+            startCoordinate: .previewHome,
+            endCoordinate: nil,
+            distanceMeters: 890,
+            startHomeID: 1,
+            endHomeID: nil
+        ),
+        Excursion(
+            id: 2,
+            startTime: .now.addingTimeInterval(-3600 * 23),
+            // Exactly 161 fixes * 30s after start, matching
+            // `previewRouteB`'s own 162-fix, 30-second-interval trail.
+            endTime: .now.addingTimeInterval(-3600 * 23 + 161 * 30),
+            startCoordinate: .previewHome,
+            endCoordinate: .previewHome,
+            distanceMeters: 3500,
+            startHomeID: 1,
+            endHomeID: 1
+        ),
+        Excursion(
+            id: 3,
+            startTime: .now.addingTimeInterval(-3600 * 32),
+            endTime: .now.addingTimeInterval(-3600 * 31.6),
+            startCoordinate: .previewHome,
+            endCoordinate: .previewHome,
+            distanceMeters: 680,
+            startHomeID: 1,
+            endHomeID: 1
+        ),
+        Excursion(
+            id: 4,
+            startTime: .now.addingTimeInterval(-3600 * 56),
+            endTime: .now.addingTimeInterval(-3600 * 54.97),
+            startCoordinate: .previewHome,
+            endCoordinate: .previewHome,
+            distanceMeters: 2100,
+            startHomeID: 1,
+            endHomeID: 1
+        ),
+        Excursion(
+            id: 5,
+            startTime: .now.addingTimeInterval(-3600 * 10),
+            endTime: .now.addingTimeInterval(-3600 * 9.5),
+            startCoordinate: .previewHome,
+            endCoordinate: .previewHome,
+            distanceMeters: 1480,
+            startHomeID: 1,
+            endHomeID: 1
+        )
+    ]
+
+    /// Six weeks of a dog's walks before `previewRecent`, so the calendar
+    /// and the Statistics screen have something to show: a morning walk,
+    /// usually a midday one, an evening one, a long one now and then on a
+    /// weekend. Made up, but the same on every run (a fixed seed), so
+    /// screenshots can be retaken.
+    static let previewHistory: [Excursion] = {
+        var random = PreviewRandom(seed: 7)
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        let today = calendar.startOfDay(for: .now)
+        var walks: [Excursion] = []
+        for daysAgo in stride(from: 42, through: 3, by: -1) {
+            guard let day = calendar.date(byAdding: .day, value: -daysAgo, to: today) else { continue }
+            let isWeekend = calendar.isDateInWeekend(day)
+            // (earliest start hour, latest, shortest km, longest km, chance)
+            var slots: [(Double, Double, Double, Double, Double)] = [
+                (6.75, 8.25, 1.1, 2.2, 1),
+                (12, 13.5, 0.6, 1.6, 0.6),
+                (19, 21, 1.4, 3.0, 1)
+            ]
+            if isWeekend { slots[1] = (10, 11.5, 4.0, 6.5, 0.6) }
+            for (earliest, latest, shortest, longest, chance) in slots where random.next() < chance {
+                let start = day.addingTimeInterval((earliest + random.next() * (latest - earliest)) * 3_600)
+                let meters = (shortest + random.next() * (longest - shortest)) * 1_000
+                let speed = 2.8 + random.next() * 1.0
+                walks.append(Excursion(
+                    id: 1_000 + walks.count,
+                    startTime: start,
+                    endTime: start.addingTimeInterval(meters / 1_000 / speed * 3_600),
+                    startCoordinate: .previewHome,
+                    endCoordinate: .previewHome,
+                    distanceMeters: meters.rounded(),
+                    startHomeID: 1,
+                    endHomeID: 1
+                ))
+            }
+        }
+        return (walks + previewRecent).sorted { $0.startTime < $1.startTime }
+    }()
+}
+
+/// A small deterministic random number generator, so made-up preview data
+/// comes out the same every time.
+struct PreviewRandom {
+    private var state: UInt64
+
+    init(seed: UInt64) {
+        state = seed
+    }
+
+    /// 0 up to, not including, 1.
+    mutating func next() -> Double {
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return Double(state >> 11) / Double(1 << 53)
+    }
+}
+
+/// A made-up battery for Buddy's tracker, reporting only its voltage like
+/// an MT710 does: it drains while out on a walk (about ten hours of walks
+/// per charge) and hardly at all at home, and gets charged once it's low.
+enum PreviewBattery {
+    static let curve = BatteryCurve(points: [
+        .init(volts: 3.55, percent: 0),
+        .init(volts: 3.60, percent: 3),
+        .init(volts: 3.65, percent: 12),
+        .init(volts: 3.70, percent: 25),
+        .init(volts: 3.75, percent: 40),
+        .init(volts: 3.80, percent: 52),
+        .init(volts: 3.85, percent: 62),
+        .init(volts: 3.90, percent: 70),
+        .init(volts: 3.95, percent: 77),
+        .init(volts: 4.00, percent: 84),
+        .init(volts: 4.05, percent: 91),
+        .init(volts: 4.10, percent: 97),
+        .init(volts: 4.15, percent: 100)
+    ], cycleCount: 4, averageActiveRuntime: 10 * 3_600)
+
+    /// Every report of the last three weeks, oldest first: every half hour
+    /// at home, every five minutes on a walk.
+    static let history: [BatteryCalibration.Sample] = {
+        let now = Date.now
+        let walks = Excursion.previewHistory
+        var percent = 55.0
+        var samples: [BatteryCalibration.Sample] = []
+        var time = now.addingTimeInterval(-21 * 86_400)
+        while time <= now {
+            let walking = walks.contains { $0.startTime <= time && time < ($0.endTime ?? now) }
+            let step: TimeInterval = walking ? 5 * 60 : 30 * 60
+            samples.append(BatteryCalibration.Sample(time: time, volts: volts(forPercent: percent)))
+            percent -= walking ? 100 * step / (10 * 3_600) : 0.02
+            // Charged overnight once it's down to about a fifth.
+            if percent < 20, !walking, Calendar.current.component(.hour, from: time) == 22 {
+                percent = 100
+            }
+            time = time.addingTimeInterval(step)
+        }
+        return samples
+    }()
+
+    static var currentVolts: Double {
+        history.last?.volts ?? 3.9
+    }
+
+    static func reports(from: Date, to: Date) -> [PetPosition] {
+        history.enumerated()
+            .filter { $0.element.time >= from && $0.element.time <= to }
+            .map { index, sample in
+                PetPosition(
+                    id: 10_000 + index,
+                    petID: 1,
+                    coordinate: .previewHome,
+                    recordedAt: sample.time,
+                    speedKilometersPerHour: 0,
+                    address: nil,
+                    batteryLevelPercent: nil,
+                    batteryVoltage: sample.volts
+                )
+            }
+    }
+
+    /// The inverse of `curve`.
+    private static func volts(forPercent percent: Double) -> Double {
+        let points = curve.points
+        for (lower, upper) in zip(points, points.dropFirst()) where percent <= upper.percent {
+            let fraction = (percent - lower.percent) / max(upper.percent - lower.percent, 0.001)
+            return lower.volts + max(0, fraction) * (upper.volts - lower.volts)
+        }
+        return points.last?.volts ?? 4.15
+    }
+}
+
 struct PreviewPetRepository: PetRepository {
     func fetchPets() async throws -> [Pet] {
         [.previewOnline]
@@ -238,6 +428,12 @@ struct PreviewPetRepository: PetRepository {
         // `startOfDay` window, which matches none of these).
         let referenceNow = Date.now
         let tolerance: TimeInterval = 60
+        // The battery chart's two weeks and Pet Detail's last few hours
+        // of voltage reports, see `PreviewBattery`.
+        let window = to.timeIntervalSince(from)
+        if abs(window - 14 * 86_400) < 3_600 || abs(window - BatteryCalibration.smoothingWindow) < tolerance {
+            return PreviewBattery.reports(from: from, to: to)
+        }
         if abs(from.timeIntervalSince(referenceNow.addingTimeInterval(-3600 * 23))) < tolerance {
             return PetPosition.previewRouteB(endingAt: to)
         } else if abs(from.timeIntervalSince(referenceNow.addingTimeInterval(-3600 * 32))) < tolerance {
@@ -273,60 +469,8 @@ struct PreviewPetRepository: PetRepository {
     func deleteHomeGeofence(_ homeID: Int) async throws {}
 
     func fetchExcursions(forPetID petID: Int, from: Date, to: Date) async throws -> [Excursion] {
-        [
-            Excursion(
-                id: 1,
-                startTime: .now.addingTimeInterval(-42 * 60),
-                endTime: nil,
-                startCoordinate: .previewHome,
-                endCoordinate: nil,
-                distanceMeters: 890,
-                startHomeID: 1,
-                endHomeID: nil
-            ),
-            Excursion(
-                id: 2,
-                startTime: .now.addingTimeInterval(-3600 * 23),
-                // Exactly 161 fixes * 30s after start, matching
-                // `previewRouteB`'s own 162-fix, 30-second-interval trail.
-                endTime: .now.addingTimeInterval(-3600 * 23 + 161 * 30),
-                startCoordinate: .previewHome,
-                endCoordinate: .previewHome,
-                distanceMeters: 3500,
-                startHomeID: 1,
-                endHomeID: 1
-            ),
-            Excursion(
-                id: 3,
-                startTime: .now.addingTimeInterval(-3600 * 32),
-                endTime: .now.addingTimeInterval(-3600 * 31.6),
-                startCoordinate: .previewHome,
-                endCoordinate: .previewHome,
-                distanceMeters: 680,
-                startHomeID: 1,
-                endHomeID: 1
-            ),
-            Excursion(
-                id: 4,
-                startTime: .now.addingTimeInterval(-3600 * 56),
-                endTime: .now.addingTimeInterval(-3600 * 54.97),
-                startCoordinate: .previewHome,
-                endCoordinate: .previewHome,
-                distanceMeters: 2100,
-                startHomeID: 1,
-                endHomeID: 1
-            ),
-            Excursion(
-                id: 5,
-                startTime: .now.addingTimeInterval(-3600 * 10),
-                endTime: .now.addingTimeInterval(-3600 * 9.5),
-                startCoordinate: .previewHome,
-                endCoordinate: .previewHome,
-                distanceMeters: 1480,
-                startHomeID: 1,
-                endHomeID: 1
-            )
-        ]
+        let now = Date.now
+        return Excursion.previewHistory.filter { $0.startTime < to && ($0.endTime ?? now) > from }
     }
 
     func resetExcursionsCache(forPetID petID: Int) async throws {}
@@ -341,7 +485,7 @@ struct PreviewPetRepository: PetRepository {
         AccountPermissions(isAdministrator: true, canManageHomes: true, canManageDevice: true, canViewExcursions: true)
     }
     func sharePet(forPetID petID: Int, withEmail email: String) async throws {}
-    func batteryCurve(forPetID petID: Int) async -> BatteryCurve { .generic }
+    func batteryCurve(forPetID petID: Int) async -> BatteryCurve { PreviewBattery.curve }
     func endSession() async {}
 }
 
