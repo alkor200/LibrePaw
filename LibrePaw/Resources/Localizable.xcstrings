@@ -2009,13 +2009,13 @@
         }
       }
     },
-    "Walks by duration": {
+    "Walks by duration, in minutes": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spaziergänge nach Dauer"
+            "value": "Spaziergänge nach Dauer, in Minuten"
           }
         }
       }

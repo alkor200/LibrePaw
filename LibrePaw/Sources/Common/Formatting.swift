@@ -18,14 +18,15 @@ enum Formatting {
         return number(meters / 1000, fractionDigits: 1) + " km"
     }
 
-    /// "42 min" under an hour, "3h 5m" under a day, "2d 4h" beyond that
-    /// (unit abbreviations localized).
     /// A battery's estimated time left, rounded to a quarter of an hour,
     /// it's an estimate, minutes would claim more than it knows.
     static func batteryTimeLeft(_ seconds: TimeInterval) -> String {
         duration(max(15 * 60, (seconds / (15 * 60)).rounded() * 15 * 60))
     }
 
+    /// "42 min" under an hour, "3h 5m" under a day, "2d 4h" beyond that
+    /// (unit abbreviations localized), a smaller unit left out when it's
+    /// zero: "10h", not "10h 0m".
     static func duration(_ seconds: TimeInterval) -> String {
         let totalMinutes = Int(seconds / 60)
         let days = totalMinutes / (60 * 24)
@@ -35,9 +36,9 @@ enum Formatting {
         let h = localized("duration.hours.abbreviation")
         let m = localized("duration.minutes.abbreviation")
         if days > 0 {
-            return "\(days)\(d) \(hours)\(h)"
+            return hours > 0 ? "\(days)\(d) \(hours)\(h)" : "\(days)\(d)"
         } else if hours > 0 {
-            return "\(hours)\(h) \(minutes)\(m)"
+            return minutes > 0 ? "\(hours)\(h) \(minutes)\(m)" : "\(hours)\(h)"
         } else {
             return "\(minutes) \(localized("duration.minutes.unit"))"
         }
@@ -80,10 +81,13 @@ enum Formatting {
     }
 
     /// A duration bucket's label in minutes: "< 15 min", "15-30 min", "> 90 min".
+    /// In minutes without the unit, "< 15", "15-30", "> 90", six labels
+    /// with "min" on each don't fit side by side on a phone, the chart's
+    /// caption names the unit.
     static func durationBucket(_ bucket: ExcursionStatistics.Bucket) -> String {
         let lower = Int(bucket.lowerBound / 60)
-        guard let upper = bucket.upperBound.map({ Int($0 / 60) }) else { return "> \(lower) min" }
-        return lower == 0 ? "< \(upper) min" : "\(lower)-\(upper) min"
+        guard let upper = bucket.upperBound.map({ Int($0 / 60) }) else { return "> \(lower)" }
+        return lower == 0 ? "< \(upper)" : "\(lower)-\(upper)"
     }
 
     /// A distance bucket's label in kilometers: "< 0,5 km", "1-2 km", "> 5 km".

@@ -172,7 +172,7 @@ struct DistributionSection: View {
 
     var body: some View {
         StatsSection(title: "How Long and How Far", systemImage: "chart.bar.doc.horizontal") {
-            Text("Walks by duration")
+            Text("Walks by duration, in minutes")
                 .font(.subheadline)
                 .foregroundStyle(.appSecondaryText)
             bucketChart(statistics.durationBuckets) { Formatting.durationBucket($0) }

@@ -24,6 +24,8 @@ struct FormattingTests {
         #expect(Formatting.duration(42 * 60) == "42 min")
         #expect(Formatting.duration(3 * 3_600 + 5 * 60) == "3h 5m")
         #expect(Formatting.duration(26 * 3_600) == "1d 2h")
+        #expect(Formatting.duration(10 * 3_600) == "10h")
+        #expect(Formatting.duration(48 * 3_600) == "2d")
     }
 
     @Test("Errors are shown in the app language, not LibrePawKit's English fallback")
