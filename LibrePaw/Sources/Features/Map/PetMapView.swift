@@ -37,6 +37,10 @@ struct PetMapView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private static let petLayerID = "pet-pins"
+    private static let walkLayerIDPrefix = "active-walk-"
+    /// One color per pet out at the same time, its route and its card's
+    /// marker, the app's own green first.
+    private static let walkPalette: [UIColor] = [UIColor(Color.appPrimaryDark), .systemOrange, .systemBlue, .systemPurple, .systemPink, .systemTeal]
     private static let fallbackPinImage = UIImage(systemName: "pawprint.circle.fill")!
         .withTintColor(.gray, renderingMode: .alwaysOriginal)
 
@@ -51,6 +55,32 @@ struct PetMapView: View {
             mapContent(bottomSafeArea: geometry.safeAreaInsets.bottom)
         }
         .ignoresSafeArea()
+        // Outside the full-bleed map rather than on it, so it keeps clear
+        // of the status bar on its own: on the map, which ignores the safe
+        // area, neither `.safeAreaPadding` nor the reader's top inset
+        // (0 there) did.
+        .overlay(alignment: .top) {
+            VStack(spacing: 8) {
+                if let errorMessage = viewModel.errorMessage {
+                    Label(errorMessage, systemImage: "wifi.exclamationmark")
+                        .font(.footnote)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.thinMaterial, in: Capsule())
+                }
+                ForEach(Array(viewModel.activeWalks.enumerated()), id: \.element.id) { index, walk in
+                    Button {
+                        focus(on: walk)
+                    } label: {
+                        ActiveWalkCard(walk: walk, color: Color(Self.walkPalette[index % Self.walkPalette.count]))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal)
+            .padding(.top, 8)
+            .animation(.default, value: viewModel.activeWalks.map(\.id))
+        }
     }
 
     /// `bottomSafeArea` is the tab bar's own reported safe-area inset (read
@@ -69,6 +99,19 @@ struct PetMapView: View {
         // the button ended up level with, not above, the ornament row).
         let ornamentBottomInset = bottomSafeArea + 8
         return MapView(styleURL: OpenFreeMapStyle.url(for: colorScheme), camera: $camera) {
+            // Routes of the pets out right now, below the pins so a pin
+            // always sits on top of its own route's end.
+            for (index, walk) in viewModel.activeWalks.enumerated() where walk.trail.count > 1 {
+                let walkSource = ShapeSource(identifier: "\(Self.walkLayerIDPrefix)\(walk.petID)") {
+                    MLNPolylineFeature(coordinates: walk.trail.map(\.coordinate.clLocationCoordinate2D))
+                }
+                LineStyleLayer(identifier: "\(Self.walkLayerIDPrefix)\(walk.petID)", source: walkSource)
+                    .lineCap(.round)
+                    .lineJoin(.round)
+                    .lineColor(Self.walkPalette[index % Self.walkPalette.count])
+                    .lineWidth(4)
+            }
+
             // The whole layer only added once there's at least one pet, and
             // `mappings` below always has at least one entry whenever it
             // is: an empty `mappings` dictionary crashes MapLibre's style
@@ -191,17 +234,6 @@ struct PetMapView: View {
                 pinRenderKeys[pet.id] = key
             }
         }
-        .overlay(alignment: .top) {
-            if let errorMessage = viewModel.errorMessage {
-                Label(errorMessage, systemImage: "wifi.exclamationmark")
-                    .font(.footnote)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.thinMaterial, in: Capsule())
-                    .padding(.top, 8)
-                    .safeAreaPadding(.top)
-            }
-        }
         .overlay {
             if viewModel.petsWithPosition.isEmpty, viewModel.errorMessage == nil {
                 ContentUnavailableView(
@@ -270,11 +302,53 @@ struct PetMapView: View {
             .map(\.0)
     }
 
+    /// Fits the camera to a walk's whole route so far.
+    private func focus(on walk: PetMapViewModel.ActiveWalk) {
+        let coordinates = walk.trail.map(\.coordinate.clLocationCoordinate2D)
+        guard let fitted = MapViewCamera.fitting(coordinates, edgePadding: UIEdgeInsets(top: 160, left: 40, bottom: 160, right: 40)) else { return }
+        withAnimation {
+            camera = fitted
+        }
+    }
+
     private func fitCameraToAllPets() {
         let coordinates = viewModel.petsWithPosition.compactMap { $0.lastPosition?.coordinate.clLocationCoordinate2D }
         guard let fitted = MapViewCamera.fitting(coordinates, edgePadding: UIEdgeInsets(top: 80, left: 40, bottom: 80, right: 40)) else { return }
         withAnimation {
             camera = fitted
+        }
+    }
+}
+
+/// One pet out on a walk right now, above the map: its name, how far it
+/// has walked and for how long, the dot in its route's color.
+private struct ActiveWalkCard: View {
+    let walk: PetMapViewModel.ActiveWalk
+    let color: Color
+
+    var body: some View {
+        // The duration ticks on by itself, the distance with each new
+        // position the map receives.
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(color)
+                    .frame(width: 10, height: 10)
+                Text(walk.petName)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.appText)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Label(Formatting.distance(walk.distanceMeters), systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                Label(Formatting.duration(walk.duration(now: context.date)), systemImage: "clock")
+            }
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(.appSecondaryText)
+            .labelStyle(.titleAndIcon)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: Capsule())
+            .accessibilityElement(children: .combine)
         }
     }
 }

@@ -54,6 +54,8 @@ struct FakePetRepository: PetRepository {
     var lifetimeStatsError: Error?
     /// Returned from ``fetchExcursions(forPetID:from:to:)``.
     var excursions: [Excursion] = []
+    /// Per pet instead of ``excursions``, for pets that have any here.
+    var excursionsByPetID: [Int: [Excursion]] = [:]
     /// Thrown from ``fetchExcursions(forPetID:from:to:)`` when set.
     var excursionsError: Error?
     /// Counts ``batteryCurve(forPetID:)`` calls.
@@ -88,7 +90,7 @@ struct FakePetRepository: PetRepository {
     func deleteHomeGeofence(_ homeID: Int) async throws {}
     func fetchExcursions(forPetID petID: Int, from: Date, to: Date) async throws -> [Excursion] {
         if let excursionsError { throw excursionsError }
-        return excursions.filter { $0.startTime >= from && $0.startTime <= to }
+        return (excursionsByPetID[petID] ?? excursions).filter { $0.startTime >= from && $0.startTime <= to }
     }
     func resetExcursionsCache(forPetID petID: Int) async throws {}
     func lifetimeExcursionStats(forPetID petID: Int) async throws -> LifetimeStats {
