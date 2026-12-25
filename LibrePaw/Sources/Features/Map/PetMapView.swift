@@ -6,9 +6,19 @@ import CoreLocation
 import LibrePawKit
 
 struct PetMapView: View {
+    let viewModel: PetMapViewModel
     let petRepository: PetRepository
     let locationService: LocationService
-    @State private var viewModel: PetMapViewModel
+    /// How much of the screen, up from its bottom edge, the panel covers
+    /// right now (see `MapPanelLayout.coveredHeight(for:)`). A focused pet
+    /// is centered in what's left above it, not behind it.
+    let coveredBottomHeight: CGFloat
+    /// The status bar's height, kept clear the same way.
+    let coveredTopHeight: CGFloat
+    /// The same for the panel collapsed, MapLibre's own ornament row (logo,
+    /// attribution) sits just above that, so it's only ever hidden while
+    /// the panel is pulled up.
+    let ornamentBottomInset: CGFloat
     @State private var camera: MapViewCamera = .default()
     /// A snapshot of `PetAnnotationView` per pet (photo included), fed to
     /// `SymbolStyleLayer` as a per-feature icon. Populated by the
@@ -25,90 +35,63 @@ struct PetMapView: View {
     /// offline pet kept its green ring) and a newly saved photo never
     /// showed up on the map.
     @State private var pinRenderKeys: [Int: PinRenderKey] = [:]
-    /// Bumped every time the map disappears, so the next appearance
-    /// re-fetches every photo. Needed because Traccar always names an
-    /// uploaded photo "device.jpg" (see `PetAnnotationView.overrideImage`),
-    /// so a photo changed on another screen leaves `photoURL` untouched.
-    @State private var photoGeneration = 0
     /// Which pet's long-press asked for a navigation app chooser; `nil`
     /// dismisses the dialog.
     @State private var navigationChoicePet: Pet?
-    @Environment(AppTabNavigation.self) private var tabNavigation
+    @Environment(AppNavigation.self) private var navigation
     @Environment(\.colorScheme) private var colorScheme
 
     private static let petLayerID = "pet-pins"
     private static let walkLayerIDPrefix = "active-walk-"
-    /// One color per pet out at the same time, its route and its card's
-    /// marker, the app's own green first.
-    private static let walkPalette: [UIColor] = [UIColor(Color.appPrimaryDark), .systemOrange, .systemBlue, .systemPurple, .systemPink, .systemTeal]
     private static let fallbackPinImage = UIImage(systemName: "pawprint.circle.fill")!
         .withTintColor(.gray, renderingMode: .alwaysOriginal)
 
-    init(petRepository: PetRepository, locationService: LocationService) {
-        self.petRepository = petRepository
-        self.locationService = locationService
-        _viewModel = State(initialValue: PetMapViewModel(petRepository: petRepository))
-    }
-
     var body: some View {
-        GeometryReader { geometry in
-            mapContent(bottomSafeArea: geometry.safeAreaInsets.bottom)
-        }
-        .ignoresSafeArea()
-        // Outside the full-bleed map rather than on it, so it keeps clear
-        // of the status bar on its own: on the map, which ignores the safe
-        // area, neither `.safeAreaPadding` nor the reader's top inset
-        // (0 there) did.
-        .overlay(alignment: .top) {
-            VStack(spacing: 8) {
+        mapContent
+            .ignoresSafeArea()
+            // Outside the full-bleed map rather than on it, so it keeps clear
+            // of the status bar on its own: on the map, which ignores the safe
+            // area, neither `.safeAreaPadding` nor a reader's top inset
+            // (0 there) did.
+            .overlay(alignment: .top) {
                 if let errorMessage = viewModel.errorMessage {
                     Label(errorMessage, systemImage: "wifi.exclamationmark")
                         .font(.footnote)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(.thinMaterial, in: Capsule())
-                }
-                ForEach(Array(viewModel.activeWalks.enumerated()), id: \.element.id) { index, walk in
-                    Button {
-                        focus(on: walk)
-                    } label: {
-                        ActiveWalkCard(walk: walk, color: Color(Self.walkPalette[index % Self.walkPalette.count]))
-                    }
-                    .buttonStyle(.plain)
+                        .padding(.top, 8)
                 }
             }
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .animation(.default, value: viewModel.activeWalks.map(\.id))
-        }
+            // Top right, where Find My keeps its own map controls, the
+            // bottom of the screen belongs to the panel.
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    locationService.requestAuthorizationIfNeeded()
+                    if let coordinate = locationService.coordinate?.clLocationCoordinate2D {
+                        center(on: coordinate)
+                    }
+                } label: {
+                    Image(systemName: "location.fill")
+                        .mapControlButtonStyle()
+                }
+                .padding(.trailing, 12)
+                .padding(.top, 8)
+            }
     }
 
-    /// `bottomSafeArea` is the tab bar's own reported safe-area inset (read
-    /// via `GeometryReader` rather than a guessed flat constant), used to
-    /// place MapLibre's own ornament row (logo, attribution) flush just
-    /// above the tab bar, and the locate button stacked above that, per
-    /// the layout asked for live: "direkt ueber die liquid glass bubble und
-    /// darueber dann das locate symbol".
-    private func mapContent(bottomSafeArea: CGFloat) -> some View {
-        // A single source of truth for "how far up MapLibre's own ornament
-        // row sits", so the locate button's own clearance (below) is always
-        // defined relative to this exact number, rather than two
-        // independently-computed paddings that could drift apart on a
-        // device whose actual safe-area/tab-bar geometry doesn't match
-        // what was tested in the simulator (confirmed live: it did drift,
-        // the button ended up level with, not above, the ornament row).
-        let ornamentBottomInset = bottomSafeArea + 8
-        return MapView(styleURL: OpenFreeMapStyle.url(for: colorScheme), camera: $camera) {
+    private var mapContent: some View {
+        MapView(styleURL: OpenFreeMapStyle.url(for: colorScheme), camera: $camera) {
             // Routes of the pets out right now, below the pins so a pin
             // always sits on top of its own route's end.
-            for (index, walk) in viewModel.activeWalks.enumerated() where walk.trail.count > 1 {
+            for walk in viewModel.activeWalks where walk.trail.count > 1 {
                 let walkSource = ShapeSource(identifier: "\(Self.walkLayerIDPrefix)\(walk.petID)") {
                     MLNPolylineFeature(coordinates: walk.trail.map(\.coordinate.clLocationCoordinate2D))
                 }
                 LineStyleLayer(identifier: "\(Self.walkLayerIDPrefix)\(walk.petID)", source: walkSource)
                     .lineCap(.round)
                     .lineJoin(.round)
-                    .lineColor(Self.walkPalette[index % Self.walkPalette.count])
+                    .lineColor(viewModel.walkColor(forPetID: walk.petID) ?? PetMapViewModel.walkPalette[0])
                     .lineWidth(4)
             }
 
@@ -142,11 +125,7 @@ struct PetMapView: View {
             }
         }
         // Pushes MapLibre's own built-in ornaments (logo, attribution,
-        // compass) up to sit flush just above the tab bar, using the real
-        // device safe-area inset (from the enclosing `GeometryReader`, see
-        // `body`) rather than a guessed flat constant, which still looked
-        // "weirdly" placed on a device whose tab bar/home-indicator inset
-        // didn't match the simulator's.
+        // compass) up to sit just above the collapsed panel.
         .mapContentInset(UIEdgeInsets(top: 0, left: 0, bottom: ornamentBottomInset, right: 0))
         // `showsUserLocation` has no DSL-level modifier yet (see
         // `unsafeMapViewControllerModifier`'s own doc comment, which gives
@@ -166,7 +145,9 @@ struct PetMapView: View {
         .onTapMapGesture(on: [Self.petLayerID]) { _, features in
             guard let petId = features.first?.attributes["petId"] as? Int,
                   let pet = viewModel.petsWithPosition.first(where: { $0.id == petId }) else { return }
-            tabNavigation.showPetDetail(pet)
+            withAnimation(.panelSpring) {
+                navigation.focus(on: pet)
+            }
         }
         .onLongPressMapGesture { context in
             guard let pet = nearestPet(to: Coordinate(context.coordinate)) else { return }
@@ -189,35 +170,20 @@ struct PetMapView: View {
                 }
             }
         }
-        .overlay(alignment: .bottomTrailing) {
-            Button {
-                locationService.requestAuthorizationIfNeeded()
-                if let coordinate = locationService.coordinate?.clLocationCoordinate2D {
-                    withAnimation {
-                        camera = .center(coordinate, zoom: 16)
-                    }
-                }
-            } label: {
-                Image(systemName: "location.fill")
-                    .mapControlButtonStyle()
-            }
-            .padding()
-            // Defined relative to `ornamentBottomInset`, not independently,
-            // so it's always clearly above the ornament row regardless of
-            // the device. Confirmed live on-device: +50 wasn't enough
-            // clearance, doubled to +100.
-            .padding(.bottom, ornamentBottomInset + 120)
+        .onChange(of: navigation.mapFocusPet) { _, pet in
+            guard let pet else { return }
+            focus(on: pet)
+            navigation.mapFocusPet = nil
         }
-        // No title: it's the tab's own root screen, already labeled by the
-        // tab bar itself, a floating "Map" label only got in the way of a
-        // full-bleed map underneath it.
-        .toolbar(.hidden, for: .navigationBar)
-        .onChange(of: tabNavigation.mapFocusPet) { _, pet in
-            guard let pet, let coordinate = pet.lastPosition?.coordinate.clLocationCoordinate2D else { return }
-            withAnimation {
-                camera = .center(coordinate, zoom: 16)
+        // The panel grows or shrinks to fit what it shows (a pet's detail
+        // is taller than the list, Settings taller still), keep a focused
+        // pet, or else every pet, in view above it.
+        .onChange(of: coveredBottomHeight) {
+            if let id = navigation.focusedPetID, let pet = viewModel.pets.first(where: { $0.id == id }) {
+                focus(on: pet)
+            } else {
+                fitCameraToAllPets()
             }
-            tabNavigation.mapFocusPet = nil
         }
         .onChange(of: viewModel.petsWithPosition.map(\.id)) {
             fitCameraToAllPets()
@@ -234,15 +200,6 @@ struct PetMapView: View {
                 pinRenderKeys[pet.id] = key
             }
         }
-        .overlay {
-            if viewModel.petsWithPosition.isEmpty, viewModel.errorMessage == nil {
-                ContentUnavailableView(
-                    "No Pet Locations Yet",
-                    systemImage: "mappin.slash",
-                    description: Text("Pets will appear here once their tracker reports a position.")
-                )
-            }
-        }
         .task {
             viewModel.startLiveUpdates()
             locationService.requestAuthorizationIfNeeded()
@@ -251,7 +208,6 @@ struct PetMapView: View {
         .onDisappear {
             viewModel.stopLiveUpdates()
             locationService.stopUpdating()
-            photoGeneration += 1
         }
     }
 
@@ -267,7 +223,7 @@ struct PetMapView: View {
     }
 
     private func pinRenderKey(for pet: Pet) -> PinRenderKey {
-        PinRenderKey(status: pet.status, photoURL: pet.photoURL, photoGeneration: photoGeneration)
+        PinRenderKey(status: pet.status, photoURL: pet.photoURL, photoGeneration: navigation.photoGeneration)
     }
 
     /// Renders a snapshot of `PetAnnotationView` (fetching the photo once,
@@ -302,53 +258,55 @@ struct PetMapView: View {
             .map(\.0)
     }
 
-    /// Fits the camera to a walk's whole route so far.
-    private func focus(on walk: PetMapViewModel.ActiveWalk) {
-        let coordinates = walk.trail.map(\.coordinate.clLocationCoordinate2D)
-        guard let fitted = MapViewCamera.fitting(coordinates, edgePadding: UIEdgeInsets(top: 160, left: 40, bottom: 160, right: 40)) else { return }
+    /// Shows `pet` above the panel: its walk's whole route so far while
+    /// it's out, otherwise just where it is.
+    private func focus(on pet: Pet) {
+        let current = viewModel.pets.first { $0.id == pet.id } ?? pet
+        if let walk = viewModel.activeWalks.first(where: { $0.petID == pet.id }), walk.trail.count > 1 {
+            let coordinates = walk.trail.map(\.coordinate.clLocationCoordinate2D)
+            guard let fitted = MapViewCamera.fitting(coordinates, edgePadding: UIEdgeInsets(top: coveredTopHeight + 60, left: 40, bottom: coveredBottomHeight + 40, right: 40)) else { return }
+            withAnimation {
+                camera = fitted
+            }
+        } else if let coordinate = current.lastPosition?.coordinate.clLocationCoordinate2D {
+            center(on: coordinate)
+        }
+    }
+
+    /// Centers `coordinate` in the part of the map the panel and the
+    /// status bar leave visible, by moving the camera's own center south
+    /// by half the difference between the two. Plain `.center` has no edge padding of its own, and
+    /// a single point is the case `.showcase` can't fit (see
+    /// `MapViewCamera.fitting`).
+    private func center(on coordinate: CLLocationCoordinate2D, zoom: Double = 16) {
+        // MapLibre's world is 512 points wide at zoom 0.
+        let metersPerPoint = 40_075_016.686 * cos(coordinate.latitude * .pi / 180) / (512 * pow(2, zoom))
+        let latitudeShift = (coveredBottomHeight - coveredTopHeight) / 2 * metersPerPoint / 111_320
         withAnimation {
-            camera = fitted
+            camera = .center(CLLocationCoordinate2D(latitude: coordinate.latitude - latitudeShift, longitude: coordinate.longitude), zoom: zoom)
         }
     }
 
     private func fitCameraToAllPets() {
         let coordinates = viewModel.petsWithPosition.compactMap { $0.lastPosition?.coordinate.clLocationCoordinate2D }
-        guard let fitted = MapViewCamera.fitting(coordinates, edgePadding: UIEdgeInsets(top: 80, left: 40, bottom: 80, right: 40)) else { return }
+        if coordinates.count == 1 {
+            center(on: coordinates[0])
+            return
+        }
+        guard let fitted = MapViewCamera.fitting(coordinates, edgePadding: UIEdgeInsets(top: coveredTopHeight + 60, left: 40, bottom: coveredBottomHeight + 40, right: 40)) else { return }
         withAnimation {
             camera = fitted
         }
     }
 }
 
-/// One pet out on a walk right now, above the map: its name, how far it
-/// has walked and for how long, the dot in its route's color.
-private struct ActiveWalkCard: View {
-    let walk: PetMapViewModel.ActiveWalk
-    let color: Color
+extension PetMapViewModel {
+    /// One color per pet out at the same time, its route on the map and
+    /// its dot in the panel, the app's own green first.
+    static let walkPalette: [UIColor] = [UIColor(Color.appPrimaryDark), .systemOrange, .systemBlue, .systemPurple, .systemPink, .systemTeal]
 
-    var body: some View {
-        // The duration ticks on by itself, the distance with each new
-        // position the map receives.
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-            HStack(spacing: 10) {
-                Circle()
-                    .fill(color)
-                    .frame(width: 10, height: 10)
-                Text(walk.petName)
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.appText)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Label(Formatting.distance(walk.distanceMeters), systemImage: "point.topleft.down.curvedto.point.bottomright.up")
-                Label(Formatting.duration(walk.duration(now: context.date)), systemImage: "clock")
-            }
-            .font(.subheadline.monospacedDigit())
-            .foregroundStyle(.appSecondaryText)
-            .labelStyle(.titleAndIcon)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule())
-            .accessibilityElement(children: .combine)
-        }
+    /// The color of `petID`'s walk, `nil` while it isn't out.
+    func walkColor(forPetID petID: Int) -> UIColor? {
+        activeWalks.firstIndex { $0.petID == petID }.map { Self.walkPalette[$0 % Self.walkPalette.count] }
     }
 }

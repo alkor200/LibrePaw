@@ -6,7 +6,7 @@ struct RootView: View {
     @State private var appSession: AppSession
     @State private var languageSettings = LanguageSettings()
     @State private var appearanceSettings = AppearanceSettings()
-    @State private var tabNavigation = AppTabNavigation()
+    @State private var navigation = AppNavigation()
     private let locationService: LocationService
 
     init(dependencies: AppDependencies) {
@@ -21,7 +21,7 @@ struct RootView: View {
             } else if appSession.isAuthenticated,
                       let session = appSession.session,
                       let petRepository = appSession.petRepository {
-                MainTabView(session: session, petRepository: petRepository, locationService: locationService, onLogOut: appSession.logOut)
+                MainView(session: session, petRepository: petRepository, locationService: locationService, onLogOut: appSession.logOut)
             } else {
                 LoginView(appSession: appSession)
             }
@@ -34,6 +34,6 @@ struct RootView: View {
         .id(languageSettings.language)
         .environment(appearanceSettings)
         .preferredColorScheme(appearanceSettings.appearance.colorScheme)
-        .environment(tabNavigation)
+        .environment(navigation)
     }
 }

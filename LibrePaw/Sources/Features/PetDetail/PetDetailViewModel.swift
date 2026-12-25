@@ -46,17 +46,18 @@ final class PetDetailViewModel {
     /// Without this, `pet` was a one-time snapshot, exactly as it was when
     /// this screen was pushed, and the real tracker keeps reporting a new
     /// position every 30 seconds or so (see ADR-0025) the whole time this
-    /// screen stays open. "View on Map" reads `pet.lastPosition` directly
-    /// (see its header button below), so the longer this screen was open
+    /// screen stays open. Tapping the photo centers the map on
+    /// `pet.lastPosition` directly, so the longer this screen was open
     /// before tapping it, the further the pet had already moved on from
-    /// wherever the map then centered on, confirmed live: this is exactly
-    /// what read as "View on Map doesn't go to where the pet actually is".
+    /// wherever the map then centered on, confirmed live (back when this
+    /// was a "View on Map" row): it read as "View on Map doesn't go to
+    /// where the pet actually is".
     func startLiveUpdates() {
         guard liveUpdatesTask == nil else { return }
         let petID = pet.id
         let petRepository = petRepository
-        // Best-effort: a failing feed just means the header/"View on Map"
-        // go stale until it recovers on its own (see ``LivePetFeed``), not
+        // Best-effort: a failing feed just means the header and the photo's
+        // map centering go stale until it recovers on its own (see ``LivePetFeed``), not
         // worth surfacing as an error on top of this screen's other,
         // already-best-effort loads.
         liveUpdatesTask = Task { [weak self] in

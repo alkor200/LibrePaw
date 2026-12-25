@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@": {},
     "%@ has no homes set up yet.": {
       "extractionState": "manual",
       "localizations": {
@@ -34,6 +35,8 @@
         }
       }
     },
+    "%@ m radius": {},
+    "%@ meters radius": {},
     "%@ to %@": {
       "extractionState": "manual",
       "localizations": {
@@ -92,6 +95,7 @@
         }
       }
     },
+    "%@:00": {},
     "%lld days": {
       "extractionState": "manual",
       "localizations": {
@@ -510,6 +514,17 @@
         }
       }
     },
+    "Close": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
+          }
+        }
+      }
+    },
     "Compass unavailable, pointing from true north instead.": {
       "extractionState": "manual",
       "localizations": {
@@ -620,17 +635,6 @@
         }
       }
     },
-    "Couldn't Refresh": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktualisieren fehlgeschlagen"
-          }
-        }
-      }
-    },
     "Couldn't check what this account is allowed to change, so saving isn't available. Check your connection and open this home again.": {
       "extractionState": "manual",
       "localizations": {
@@ -730,6 +734,17 @@
         }
       }
     },
+    "Directions": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Route"
+          }
+        }
+      }
+    },
     "Distance": {
       "extractionState": "manual",
       "localizations": {
@@ -803,6 +818,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Frühester Start"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeiten"
           }
         }
       }
@@ -917,6 +943,17 @@
         }
       }
     },
+    "Find": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finden"
+          }
+        }
+      }
+    },
     "Find %@": {
       "extractionState": "manual",
       "localizations": {
@@ -1027,17 +1064,6 @@
         }
       }
     },
-    "Last Update": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letzte Aktualisierung"
-          }
-        }
-      }
-    },
     "Last position ": {
       "extractionState": "manual",
       "localizations": {
@@ -1125,17 +1151,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vermutliche Auto- oder Zugfahrten, nicht mitgezählt: %lld"
-          }
-        }
-      }
-    },
-    "Loading pets…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Haustiere werden geladen…"
           }
         }
       }
@@ -1338,17 +1353,6 @@
         }
       }
     },
-    "No Pet Locations Yet": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Standorte"
-          }
-        }
-      }
-    },
     "No Pets Yet": {
       "extractionState": "manual",
       "localizations": {
@@ -1389,6 +1393,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Spaziergänge"
+          }
+        }
+      }
+    },
+    "No location yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch kein Standort"
           }
         }
       }
@@ -1470,6 +1485,28 @@
         }
       }
     },
+    "Out for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unterwegs seit %@"
+          }
+        }
+      }
+    },
+    "Panel": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich"
+          }
+        }
+      }
+    },
     "Password": {
       "extractionState": "manual",
       "localizations": {
@@ -1488,17 +1525,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Haustiere"
-          }
-        }
-      }
-    },
-    "Pets will appear here once their tracker reports a position.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Haustiere erscheinen hier, sobald ihr Tracker eine Position meldet."
           }
         }
       }
@@ -1631,17 +1657,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Signal verloren"
-          }
-        }
-      }
-    },
-    "Speed": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geschwindigkeit"
           }
         }
       }
@@ -1943,17 +1958,6 @@
         }
       }
     },
-    "Version": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Version"
-          }
-        }
-      }
-    },
     "View": {
       "extractionState": "manual",
       "localizations": {
@@ -1961,17 +1965,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ansicht"
-          }
-        }
-      }
-    },
-    "View on Map": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auf der Karte anzeigen"
           }
         }
       }
@@ -2253,9 +2246,7 @@
         }
       }
     },
-    "traccar.example.com": {
-      "shouldTranslate": false
-    }
+    "–": {}
   },
   "version": "1.1"
 }

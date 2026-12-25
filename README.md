@@ -8,8 +8,10 @@ its own backend, and is not affiliated with the Traccar project.
 ## Features
 
 - Sign in to your own Traccar server.
-- A map of every pet's last known position, plus your own location.
-- See all your pets (Traccar "devices") with their live online/offline status.
+- A full-screen map of every pet's last known position, plus your own
+  location, with a Find My style glass panel over it: every pet (Traccar
+  "devices") with its live status, walk, distance and battery, tap one to
+  focus it on the map and see its details right there in the panel.
 - Per-pet detail view with speed, battery level and address.
 - **Find Pet**: an AirTag-style compass arrow + distance pointing you toward
   a pet.
@@ -218,6 +220,7 @@ Key decisions, each recorded as an ADR:
 | [0028](docs/adr/0028-maplibre-and-openfreemap-instead-of-mapkit.md) | Replace MapKit with MapLibre Native and OpenFreeMap |
 | [0029](docs/adr/0029-split-exit-enter-pairs-at-homecoming-pauses.md) | Split one exit/enter pair into several excursions at homecoming pauses |
 | [0030](docs/adr/0030-end-excursions-on-lost-signal-and-drop-fence-jitter.md) | End an excursion when the tracker goes silent away from home, drop fence jitter |
+| [0031](docs/adr/0031-find-my-style-map-panel-instead-of-tabs.md) | A Find My style panel over the map instead of a tab bar |
 
 ## Contributing
 

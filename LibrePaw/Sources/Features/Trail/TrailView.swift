@@ -98,6 +98,10 @@ struct TrailView: View {
                   let excursion = viewModel.excursions.first(where: { $0.id == excursionId }) else { return }
             pendingPush = excursion
         }
+        // Edge to edge, like the main map: up under the navigation bar,
+        // which otherwise sat over it as a solid stripe, and down to the
+        // bottom edge, pushed full screen there's no tab bar to end at.
+        .ignoresSafeArea()
         .navigationTitle("Trail")
         .navigationBarTitleDisplayMode(.inline)
         .overlay(alignment: .top) {

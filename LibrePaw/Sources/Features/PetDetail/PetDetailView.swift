@@ -19,43 +19,58 @@ private enum PetDetailRoute: Hashable {
     case sharePet
 }
 
+/// A single pet, as the map's panel shows it once tapped on the list or the
+/// map, Find My style: who it is and where, Find and Directions as tiles,
+/// and everything else about it as rows below, each pushed full screen
+/// over the map and the panel. The map right behind it already shows where it is, so there's no
+/// separate "View on Map" or speed/last update tiles here.
 struct PetDetailView: View {
     let petRepository: PetRepository
     let locationService: LocationService
+    /// While the pet is out, its walk so far and its route's color, from
+    /// the map, which already keeps track of them.
+    let walk: PetMapViewModel.ActiveWalk?
+    let walkColor: Color?
     @State private var viewModel: PetDetailViewModel
     @State private var isShowingEditPet = false
     @State private var isShowingNavigationChoice = false
-    @Environment(AppTabNavigation.self) private var tabNavigation
+    @Environment(AppNavigation.self) private var navigation
     /// Shown in place of whatever `PetAnnotationView` would otherwise fetch,
     /// right after a successful edit, see its doc comment for why the fetch
     /// alone can't be relied on to notice the change.
     @State private var justSavedPhoto: UIImage?
-    /// Briefly `true` after a long press copied the location row, for its
+    /// Briefly `true` after a long press copied the location line, for its
     /// "Copied" confirmation and haptic.
     @State private var didCopyLocation = false
 
-    init(viewModel: PetDetailViewModel, petRepository: PetRepository, locationService: LocationService) {
+    init(
+        viewModel: PetDetailViewModel,
+        petRepository: PetRepository,
+        locationService: LocationService,
+        walk: PetMapViewModel.ActiveWalk?,
+        walkColor: Color?
+    ) {
         self.petRepository = petRepository
         self.locationService = locationService
+        self.walk = walk
+        self.walkColor = walkColor
         _viewModel = State(initialValue: viewModel)
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                header
+        PanelPage {
+            header
+        } content: {
+            VStack(alignment: .leading, spacing: 16) {
+                locationLine
                 if viewModel.pet.lastPosition != nil {
-                    findButton
+                    tiles
                 }
                 actionsCard
-                statGrid
-                locationRow
             }
-            .padding()
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
         }
-        .background(Color.appBackground)
-        .navigationTitle(viewModel.pet.name)
-        .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: PetDetailRoute.self) { route in
             switch route {
             case .findPet:
@@ -94,6 +109,7 @@ struct PetDetailView: View {
             } onSavePhoto: { jpegData in
                 try await viewModel.setPhoto(jpegData: jpegData)
                 justSavedPhoto = UIImage(data: jpegData)
+                navigation.photoGeneration += 1
             }
         }
     }
@@ -101,11 +117,14 @@ struct PetDetailView: View {
     // MARK: - Header
 
     private var header: some View {
-        VStack(spacing: 8) {
+        HStack(alignment: .top, spacing: 12) {
+            // Tapped, centers the map on the pet again, after the map was
+            // moved away from it.
             Button {
-                tabNavigation.showPetOnMap(viewModel.pet)
+                navigation.mapFocusPet = viewModel.pet
             } label: {
-                PetAnnotationView(pet: viewModel.pet, petRepository: petRepository, size: 96, overrideImage: justSavedPhoto)
+                PetAnnotationView(pet: viewModel.pet, petRepository: petRepository, size: 56, overrideImage: justSavedPhoto)
+                    .id(navigation.photoGeneration)
             }
             .buttonStyle(.plain)
             .overlay(alignment: .bottomTrailing) {
@@ -121,96 +140,157 @@ struct PetDetailView: View {
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(.white, .tint)
                             .background(Color.appSurface, in: Circle())
-                            .font(.title2)
+                            .font(.title3)
                     }
+                    .offset(x: 4, y: 4)
+                    .accessibilityLabel(Text("Edit"))
                 }
             }
-            Text(viewModel.pet.name)
-                .font(.title2.bold())
-                .multilineTextAlignment(.center)
-            HStack(spacing: 10) {
-                Text(statusCaption)
-                    .foregroundStyle(viewModel.pet.status.tintColor)
-                batteryCaption
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(viewModel.pet.name)
+                        .font(.title2.bold())
+                        .foregroundStyle(.appText)
+                        .lineLimit(1)
+                    batteryGauge
+                }
+                PetActivityLine(pet: viewModel.pet, walk: walk, walkColor: walkColor)
+                    .font(.subheadline)
+                    .lineLimit(1)
             }
-            .font(.subheadline)
+
+            Spacer(minLength: 8)
+
+            Button {
+                withAnimation(.panelSpring) { navigation.clearFocus() }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.appSecondaryText)
+                    .frame(width: 32, height: 32)
+                    .background(.appText.opacity(0.08), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Close"))
         }
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
     }
 
-    /// Next to the status rather than as a stat tile, it's as much "how is
-    /// the tracker right now" as online/offline and the last report. "≈"
-    /// for a level estimated from the voltage, see `BatteryCurve`.
+    /// "≈" for a level estimated from the voltage, see `BatteryCurve`.
     @ViewBuilder
-    private var batteryCaption: some View {
+    private var batteryGauge: some View {
         if let battery = viewModel.battery {
-            BatteryGauge(percent: battery.percent, isEstimate: battery.isEstimate, height: 16)
+            BatteryGauge(percent: battery.percent, isEstimate: battery.isEstimate, height: 12)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text("Battery"))
                 .accessibilityValue(Text((battery.isEstimate ? "≈ " : "") + Formatting.percent(battery.percent)))
         }
     }
 
-    private var statusCaption: String {
-        switch viewModel.pet.status {
-        case .online:
-            localized("Online")
-        case .offline, .unknown:
-            if let lastSeenAt = viewModel.pet.lastSeenAt {
-                "\(viewModel.pet.status.label) · \(Formatting.relative(lastSeenAt))"
-            } else {
-                viewModel.pet.status.label
+    // MARK: - Location
+
+    /// The address when Traccar has one, otherwise the coordinates, plus
+    /// how far away from here. A long press copies the address or
+    /// coordinates, e.g. to paste into another maps app or a message.
+    @ViewBuilder
+    private var locationLine: some View {
+        if let position = viewModel.pet.lastPosition {
+            // Traccar only reports an address when a geocoder is configured
+            // server-side, fall back to coordinates so this is never empty.
+            let place = position.address.flatMap { $0.isEmpty ? nil : $0 } ?? formattedCoordinate(position.coordinate)
+            let distance = locationService.coordinate.map { Formatting.distance($0.distanceMeters(to: position.coordinate)) }
+            HStack(alignment: .firstTextBaseline) {
+                Label([place, distance].compactMap { $0 }.joined(separator: " · "), systemImage: "mappin.and.ellipse")
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                if didCopyLocation {
+                    Label("Copied", systemImage: "checkmark")
+                        .font(.caption.bold())
+                        .foregroundStyle(.tint)
+                        .transition(.opacity)
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(.appSecondaryText)
+            .contentShape(Rectangle())
+            .onLongPressGesture {
+                UIPasteboard.general.string = place
+                withAnimation { didCopyLocation = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    withAnimation { didCopyLocation = false }
+                }
+            }
+            .sensoryFeedback(.success, trigger: didCopyLocation) { _, copied in copied }
+            .accessibilityHint(Text("Long press to copy"))
+        } else {
+            Label("No location yet", systemImage: "mappin.slash")
+                .font(.subheadline)
+                .foregroundStyle(.appSecondaryText)
+        }
+    }
+
+    private func formattedCoordinate(_ coordinate: Coordinate) -> String {
+        String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude)
+    }
+
+    // MARK: - Tiles
+
+    private var tiles: some View {
+        HStack(spacing: 10) {
+            NavigationLink(value: PetDetailRoute.findPet) {
+                tile("Find", systemImage: "location.north.circle.fill")
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                if !NavigationApp.openIfOnlyOneInstalled(for: viewModel.pet) {
+                    isShowingNavigationChoice = true
+                }
+            } label: {
+                tile("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+            }
+            .buttonStyle(.plain)
+            .confirmationDialog(
+                "Navigate to \(viewModel.pet.name)",
+                isPresented: $isShowingNavigationChoice,
+                titleVisibility: .visible
+            ) {
+                ForEach(NavigationApp.installed) { app in
+                    Button(app.label) {
+                        app.openDirections(to: viewModel.pet)
+                    }
+                }
             }
         }
     }
 
-    // MARK: - Find button
-
-    private var findButton: some View {
-        NavigationLink(value: PetDetailRoute.findPet) {
-            Label("Find \(viewModel.pet.name)", systemImage: "location.north.circle.fill")
-                .frame(maxWidth: .infinity)
+    private func tile(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: systemImage)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(.appPrimaryDark)
+                // Symbols differ in height, a fixed frame keeps every
+                // tile's title on one line with the others.
+                .frame(height: 28)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.appText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.appSurface.opacity(0.85), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     // MARK: - Actions
 
     private var actionsCard: some View {
         VStack(spacing: 0) {
-            // Nowhere to route to without a position yet.
-            if viewModel.pet.lastPosition != nil {
-                Button {
-                    if !NavigationApp.openIfOnlyOneInstalled(for: viewModel.pet) {
-                        isShowingNavigationChoice = true
-                    }
-                } label: {
-                    actionRow(systemImage: "arrow.triangle.turn.up.right.diamond.fill", title: "Navigate to \(viewModel.pet.name)")
-                }
-                .buttonStyle(.plain)
-                .confirmationDialog(
-                    "Navigate to \(viewModel.pet.name)",
-                    isPresented: $isShowingNavigationChoice,
-                    titleVisibility: .visible
-                ) {
-                    ForEach(NavigationApp.installed) { app in
-                        Button(app.label) {
-                            app.openDirections(to: viewModel.pet)
-                        }
-                    }
-                }
-
-                Divider().padding(.leading, 44).overlay(Color.appBorder)
-            }
-
-            Button {
-                tabNavigation.showPetOnMap(viewModel.pet)
-            } label: {
-                actionRow(systemImage: "map.fill", title: "View on Map")
-            }
-            .buttonStyle(.plain)
-
             // Trail and Excursions are both built from Traccar's reports
             // endpoint, hidden together rather than leading somewhere that
             // would just error, when the account has reports disabled (see
@@ -223,8 +303,6 @@ struct PetDetailView: View {
             // reports that taps in that first moment gets the destination's
             // own error instead.
             if viewModel.permissions?.canViewExcursions != false {
-                Divider().padding(.leading, 44).overlay(Color.appBorder)
-
                 NavigationLink(value: PetDetailRoute.trail) {
                     actionRow(systemImage: "point.topleft.down.curvedto.point.bottomright.up", title: "Trail")
                 }
@@ -240,9 +318,9 @@ struct PetDetailView: View {
                 NavigationLink(value: PetDetailRoute.statistics) {
                     actionRow(systemImage: "chart.bar.xaxis", title: "Statistics")
                 }
-            }
 
-            Divider().padding(.leading, 44).overlay(Color.appBorder)
+                Divider().padding(.leading, 44).overlay(Color.appBorder)
+            }
 
             // Anyone can manage homes now (see ADR-0017/ADR-0018's
             // follow-up), a non-admin's home is only ever visible to
@@ -267,7 +345,8 @@ struct PetDetailView: View {
                 }
             }
         }
-        .background(.appSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .buttonStyle(.plain)
+        .background(.appSurface.opacity(0.85), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func actionRow(systemImage: String, title: LocalizedStringKey) -> some View {
@@ -285,72 +364,6 @@ struct PetDetailView: View {
         .padding()
         .contentShape(Rectangle())
     }
-
-    // MARK: - Stats
-
-    private var statGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-            if let position = viewModel.pet.lastPosition {
-                StatTile(systemImage: "gauge.with.dots.needle.67percent", title: "Speed", value: Formatting.speed(position.speedKilometersPerHour))
-            }
-            // Only the tracker's live values here, every statistic lives
-            // in `StatsView`.
-            if let lastSeenAt = viewModel.pet.lastSeenAt {
-                StatTile(systemImage: "clock", title: "Last Update", value: Formatting.relative(lastSeenAt))
-            }
-        }
-    }
-
-    // MARK: - Location
-
-    /// A long press copies whatever the row shows (the address, or the
-    /// coordinates when there is none), e.g. to paste into another maps app
-    /// or a message.
-    @ViewBuilder
-    private var locationRow: some View {
-        if let address = viewModel.pet.lastPosition?.address, !address.isEmpty {
-            locationLabel(address, copying: address)
-        } else if let coordinate = viewModel.pet.lastPosition?.coordinate {
-            // Traccar only reports an address when a geocoder is configured
-            // server-side, fall back to coordinates so this row is never empty.
-            locationLabel(formattedCoordinate(coordinate), copying: formattedCoordinate(coordinate))
-                .foregroundStyle(.appSecondaryText)
-        }
-    }
-
-    private func locationLabel(_ text: String, copying copyText: String) -> some View {
-        HStack {
-            Label(text, systemImage: "mappin.and.ellipse")
-            Spacer()
-            if didCopyLocation {
-                Label("Copied", systemImage: "checkmark")
-                    .font(.caption.bold())
-                    .foregroundStyle(.tint)
-                    .transition(.opacity)
-            }
-        }
-        .font(.subheadline)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(.appSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .onLongPressGesture {
-            UIPasteboard.general.string = copyText
-            withAnimation { didCopyLocation = true }
-            Task {
-                try? await Task.sleep(for: .seconds(1.5))
-                withAnimation { didCopyLocation = false }
-            }
-        }
-        .sensoryFeedback(.success, trigger: didCopyLocation) { _, copied in copied }
-        .accessibilityHint(Text("Long press to copy"))
-    }
-
-    // MARK: - Formatting
-
-    private func formattedCoordinate(_ coordinate: Coordinate) -> String {
-        String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude)
-    }
 }
 
 #if DEBUG
@@ -359,9 +372,11 @@ struct PetDetailView: View {
         PetDetailView(
             viewModel: PetDetailViewModel(pet: .previewOnline, petRepository: PreviewPetRepository()),
             petRepository: PreviewPetRepository(),
-            locationService: LocationService()
+            locationService: LocationService(),
+            walk: nil,
+            walkColor: nil
         )
     }
-    .environment(AppTabNavigation())
+    .environment(AppNavigation())
 }
 #endif
