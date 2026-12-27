@@ -58,6 +58,10 @@ struct FakePetRepository: PetRepository {
     var excursionsByPetID: [Int: [Excursion]] = [:]
     /// Thrown from ``fetchExcursions(forPetID:from:to:)`` when set.
     var excursionsError: Error?
+    /// Thrown from every ``fetchExcursions(forPetID:from:to:)`` call after
+    /// the first, when set.
+    var excursionsErrorAfterFirstFetch: Error?
+    private let fetchExcursionsCalls = CallCounter()
     /// Counts ``batteryCurve(forPetID:)`` calls.
     let batteryCurveCalls = CallCounter()
     /// How many ``currentUserPermissions()`` calls fail before one succeeds.
@@ -90,6 +94,7 @@ struct FakePetRepository: PetRepository {
     func deleteHomeGeofence(_ homeID: Int) async throws {}
     func fetchExcursions(forPetID petID: Int, from: Date, to: Date) async throws -> [Excursion] {
         if let excursionsError { throw excursionsError }
+        if let excursionsErrorAfterFirstFetch, fetchExcursionsCalls.next() > 1 { throw excursionsErrorAfterFirstFetch }
         return (excursionsByPetID[petID] ?? excursions).filter { $0.startTime >= from && $0.startTime <= to }
     }
     func resetExcursionsCache(forPetID petID: Int) async throws {}

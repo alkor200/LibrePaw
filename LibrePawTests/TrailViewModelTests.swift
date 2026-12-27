@@ -34,6 +34,28 @@ struct TrailViewModelTests {
     }
 }
 
+@Suite("TrailViewModel.load")
+@MainActor
+struct TrailLoadTests {
+    @Test("Car rides are left out of the trail")
+    func carRidesLeftOut() async {
+        let start = Date.now.addingTimeInterval(-7_200)
+        var repository = FakePetRepository()
+        repository.excursions = [
+            // 3 km in an hour, a walk.
+            Excursion(id: 1, startTime: start, endTime: start.addingTimeInterval(3_600), startCoordinate: nil, endCoordinate: nil, distanceMeters: 3_000),
+            // 10 km in ten minutes, a car.
+            Excursion(id: 2, startTime: start.addingTimeInterval(3_700), endTime: start.addingTimeInterval(4_300), startCoordinate: nil, endCoordinate: nil, distanceMeters: 10_000)
+        ]
+        let pet = Pet(id: 1, name: "Buddy", species: nil, status: .online, lastSeenAt: nil, lastPosition: nil)
+        let viewModel = TrailViewModel(pet: pet, petRepository: repository)
+
+        await viewModel.load()
+
+        #expect(viewModel.excursions.map(\.id) == [1])
+    }
+}
+
 @Suite("TrailViewModel.interval")
 @MainActor
 struct TrailIntervalTests {

@@ -103,20 +103,31 @@ final class PetMapViewModel {
     /// one's route so far. Best-effort, a pet whose excursions can't be
     /// loaded (no home set, an account not allowed to see them) simply
     /// shows no route.
+    ///
+    /// A load that fails keeps the route already shown for that pet. Out
+    /// on a walk the phone's connection comes and goes, and dropping the
+    /// route on every failed load made it vanish again and again on a
+    /// long walk (confirmed live).
     func refreshActiveWalks(now: Date = .now) async {
         let petRepository = petRepository
         let from = now.addingTimeInterval(-Self.activeWalksLookback)
         var walks: [ActiveWalk] = []
         for pet in petsWithPosition {
-            guard let excursion = try? await petRepository.fetchExcursions(forPetID: pet.id, from: from, to: now)
-                .last(where: \.isOngoing) else { continue }
-            guard let trail = try? await petRepository.fetchTrail(forPetID: pet.id, from: excursion.startTime, to: now) else { continue }
-            walks.append(ActiveWalk(
-                petID: pet.id,
-                petName: pet.name,
-                startTime: excursion.startTime,
-                trail: trail.sorted { $0.recordedAt < $1.recordedAt }
-            ))
+            do {
+                guard let excursion = try await petRepository.fetchExcursions(forPetID: pet.id, from: from, to: now)
+                    .last(where: \.isOngoing) else { continue }
+                let trail = try await petRepository.fetchTrail(forPetID: pet.id, from: excursion.startTime, to: now)
+                walks.append(ActiveWalk(
+                    petID: pet.id,
+                    petName: pet.name,
+                    startTime: excursion.startTime,
+                    trail: trail.sorted { $0.recordedAt < $1.recordedAt }
+                ))
+            } catch {
+                if let shown = activeWalks.first(where: { $0.petID == pet.id }) {
+                    walks.append(shown)
+                }
+            }
         }
         guard !Task.isCancelled else { return }
         activeWalks = walks

@@ -418,6 +418,7 @@ struct TraccarClientTests {
 
         #expect(update.devices == nil)
         #expect(update.positions == nil)
+        #expect(!update.isConnectionStart)
     }
 
     @Test("decodeSocketMessage parses a devices-only update")

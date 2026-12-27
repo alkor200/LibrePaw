@@ -132,7 +132,10 @@ final class TrailViewModel {
 
         do {
             let (from, to) = interval()
+            // Car rides left out, a trail is where the pet walked. They
+            // still show in the excursions calendar, marked as such.
             let fetchedExcursions = try await petRepository.fetchExcursions(forPetID: pet.id, from: from, to: to)
+                .filter { !$0.isLikelyVehicleTrip }
             guard !Task.isCancelled else { return }
 
             let fetchedTrails = try await Self.loadTrails(for: fetchedExcursions, petID: pet.id, petRepository: petRepository)

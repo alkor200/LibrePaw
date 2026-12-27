@@ -108,8 +108,25 @@ struct TraccarPetRepository: PetRepository {
 
                     continuation.yield(Self.pets(devicesByID: devicesByID, positionsByDeviceID: positionsByDeviceID, serverURL: serverURL))
 
+                    var hasConnected = false
                     for try await update in client.liveUpdates() {
                         guard !Task.isCancelled else { break }
+
+                        if update.isConnectionStart {
+                            // The first connection follows right on the
+                            // snapshot above. A reconnect missed whatever
+                            // changed meanwhile, Traccar doesn't resend it:
+                            // fetched again, or a pet that went offline
+                            // while disconnected stays online for good.
+                            defer { hasConnected = true }
+                            guard hasConnected else { continue }
+                            async let devices = client.fetchDevices()
+                            async let positions = client.fetchLatestPositions()
+                            devicesByID = Dictionary(uniqueKeysWithValues: try await devices.map { ($0.id, $0) })
+                            positionsByDeviceID = Dictionary(uniqueKeysWithValues: try await positions.map { ($0.deviceId, $0) })
+                            continuation.yield(Self.pets(devicesByID: devicesByID, positionsByDeviceID: positionsByDeviceID, serverURL: serverURL))
+                            continue
+                        }
 
                         var changed = false
                         if let devices = update.devices {

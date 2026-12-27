@@ -380,7 +380,20 @@ public actor TraccarClient {
     /// credentials themselves, e.g. after a password change. Retrying that
     /// would only re-send a known-bad password every few seconds, forever,
     /// which is also exactly what trips a server's brute-force lockout.
-    public nonisolated func liveUpdates(reconnectDelay: Duration = .seconds(5)) -> AsyncThrowingStream<TraccarSocketUpdate, Error> {
+    ///
+    /// Every (re)connect yields an update with only
+    /// ``TraccarSocketUpdate/isConnectionStart`` set, see there. A ping goes
+    /// out every `pingInterval`: a connection that stops answering is
+    /// dropped and reconnected rather than waited on forever. After a
+    /// network change mid-walk or a long time locked, a socket can stay
+    /// half open without `receive()` ever failing, the feed then silently
+    /// stopped until the app was restarted (confirmed live: a pet offline
+    /// for two hours still showed as online on the map).
+    public nonisolated func liveUpdates(
+        reconnectDelay: Duration = .seconds(5),
+        pingInterval: Duration = .seconds(30),
+        pingTimeout: Duration = .seconds(10)
+    ) -> AsyncThrowingStream<TraccarSocketUpdate, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 while !Task.isCancelled {
@@ -388,7 +401,22 @@ public actor TraccarClient {
                         try await self.ensureCookieSession()
                         let webSocketTask = try await self.makeWebSocketTask()
                         webSocketTask.resume()
-                        defer { webSocketTask.cancel(with: .goingAway, reason: nil) }
+                        let keepalive = Task {
+                            while !Task.isCancelled {
+                                try await Task.sleep(for: pingInterval)
+                                guard await Self.ping(webSocketTask, timeout: pingTimeout) else {
+                                    // Fails the pending `receive()` below,
+                                    // which reconnects.
+                                    webSocketTask.cancel(with: .goingAway, reason: nil)
+                                    return
+                                }
+                            }
+                        }
+                        defer {
+                            keepalive.cancel()
+                            webSocketTask.cancel(with: .goingAway, reason: nil)
+                        }
+                        continuation.yield(TraccarSocketUpdate(isConnectionStart: true))
 
                         while !Task.isCancelled {
                             let message = try await webSocketTask.receive()
@@ -413,6 +441,23 @@ public actor TraccarClient {
 
     private func invalidateCookieSession() {
         hasCookieSession = false
+    }
+
+    /// Whether `webSocketTask` answers a ping within `timeout`. A half-open
+    /// connection may never call the pong handler at all, so the timeout
+    /// resolves it too, whichever comes first.
+    private static func ping(_ webSocketTask: URLSessionWebSocketTask, timeout: Duration) async -> Bool {
+        let result = PingResult()
+        return await withCheckedContinuation { continuation in
+            result.setContinuation(continuation)
+            webSocketTask.sendPing { error in
+                result.resolve(error == nil)
+            }
+            Task {
+                try? await Task.sleep(for: timeout)
+                result.resolve(false)
+            }
+        }
     }
 
     private func makeWebSocketTask() throws -> URLSessionWebSocketTask {
@@ -579,5 +624,24 @@ public actor TraccarClient {
         default:
             throw TraccarError.server(statusCode: response.statusCode)
         }
+    }
+}
+
+/// Resumes a ping's continuation exactly once, with whichever of the pong
+/// and the timeout arrives first.
+private final class PingResult: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Bool, Never>?
+
+    func setContinuation(_ continuation: CheckedContinuation<Bool, Never>) {
+        lock.withLock { self.continuation = continuation }
+    }
+
+    func resolve(_ isAlive: Bool) {
+        let continuation = lock.withLock {
+            defer { self.continuation = nil }
+            return self.continuation
+        }
+        continuation?.resume(returning: isAlive)
     }
 }

@@ -95,6 +95,22 @@ struct PetMapViewModelTests {
 
         #expect(refreshed.activeWalks.isEmpty)
     }
+
+    @Test("A failed refresh keeps the route already shown")
+    func failedRefreshKeepsTheRoute() async throws {
+        var repository = FakePetRepository()
+        repository.excursionsByPetID = [1: [excursion(1, minutesAgo: 30)]]
+        repository.excursionsErrorAfterFirstFetch = LibrePawError.network("offline")
+        repository.trail = [position(10, petID: 1, minutesAgo: 30, latitude: 52.000), position(11, petID: 1, minutesAgo: 10, latitude: 52.001)]
+        let viewModel = PetMapViewModel(petRepository: repository)
+        viewModel.apply([pet(1, "Buddy", at: position(11, petID: 1, minutesAgo: 10, latitude: 52.001))])
+        await viewModel.refreshActiveWalks(now: now)
+
+        await viewModel.refreshActiveWalks(now: now)
+
+        let walk = try #require(viewModel.activeWalks.only)
+        #expect(walk.trail.count == 2)
+    }
 }
 
 private extension Array {
