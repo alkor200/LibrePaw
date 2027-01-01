@@ -15,9 +15,10 @@ struct PetMapView: View {
     let coveredBottomHeight: CGFloat
     /// The status bar's height, kept clear the same way.
     let coveredTopHeight: CGFloat
-    /// The same for the panel collapsed, MapLibre's own ornament row (logo,
-    /// attribution) sits just above that, so it's only ever hidden while
-    /// the panel is pulled up.
+    /// Lifts MapLibre's own ornament row (logo, attribution) to sit just
+    /// above the collapsed panel, so it's only ever hidden while the panel
+    /// is pulled up. On top of the screen's safe area, which MapLibre adds
+    /// itself.
     let ornamentBottomInset: CGFloat
     @State private var camera: MapViewCamera = .default()
     /// A snapshot of `PetAnnotationView` per pet (photo included), fed to
@@ -64,7 +65,9 @@ struct PetMapView: View {
                 }
             }
             // Top right, where Find My keeps its own map controls, the
-            // bottom of the screen belongs to the panel.
+            // bottom of the screen belongs to the panel. Below MapLibre's
+            // compass, which appears in the same corner once the map is
+            // rotated and otherwise sat right underneath the button.
             .overlay(alignment: .topTrailing) {
                 Button {
                     locationService.requestAuthorizationIfNeeded()
@@ -76,7 +79,7 @@ struct PetMapView: View {
                         .mapControlButtonStyle()
                 }
                 .padding(.trailing, 12)
-                .padding(.top, 8)
+                .padding(.top, 60)
             }
     }
 

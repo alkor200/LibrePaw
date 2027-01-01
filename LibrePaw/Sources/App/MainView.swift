@@ -52,7 +52,10 @@ struct MainView: View {
                     locationService: locationService,
                     coveredBottomHeight: layout.coveredHeight(for: navigation.detent),
                     coveredTopHeight: geometry.safeAreaInsets.top,
-                    ornamentBottomInset: layout.coveredHeight(for: .collapsed) + 4
+                    // MapLibre already keeps its ornaments above the home
+                    // indicator, counting that inset twice left the logo
+                    // about 40 points above the collapsed panel.
+                    ornamentBottomInset: layout.coveredHeight(for: .collapsed) - geometry.safeAreaInsets.bottom
                 )
 
                 MapPanel(
